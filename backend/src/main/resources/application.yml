@@ -12,3 +12,7 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+vistara:
+  jwt:
+    secret: "${JWT_SECRET:vistara-dev-secret-change-me-this-must-be-at-least-32-bytes-long}"
+    expiry-minutes: 120
