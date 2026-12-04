@@ -1,0 +1,14 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: vistara-backend
+  datasource:
+    url: "${DB_URL:jdbc:mysql://localhost:3307/vistara?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true}"
+    username: ${DB_USER:vistara}
+    password: ${DB_PASSWORD:vistara_pw}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
