@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { getStoredUser, clearSessionAuth } from './services/apiClient.js';
-import { MOCK_USER } from './services/mockData.js';
-import { ENV } from './config/env.js';
 import Sidebar from './components/layout/Sidebar.jsx';
 import TopBar from './components/layout/TopBar.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -57,7 +55,7 @@ function Footer() {
 
 export default function App() {
   const location = useLocation();
-  const [user, setUser] = useState(() => getStoredUser() || (ENV.USE_MOCK ? MOCK_USER : null));
+  const [user, setUser] = useState(() => getStoredUser());
 
   useEffect(() => {
     const onUnauth = () => setUser(null);

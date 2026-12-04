@@ -38,11 +38,8 @@ export default function Sidebar({ user }) {
       </nav>
 
       <div className="hidden border-t border-rule px-5 py-4 md:block">
-        <p className="text-xs font-medium text-ink">{user?.name || 'Student'}</p>
-        <p className="mt-0.5 text-[11px] text-ink-soft">{user?.branch || 'B.Tech CSE'}</p>
-        <p className="mt-1 font-mono text-[10px] text-ink-faint">
-          {user?.rollNo || '2315000771'}
-        </p>
+          <p className="text-xs font-medium text-ink">{user?.name || 'Student'}</p>
+          <p className="mt-0.5 truncate text-[11px] text-ink-soft">{user?.email}</p>
       </div>
     </aside>
   );

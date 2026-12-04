@@ -33,24 +33,27 @@ export async function apiRequest(path, options = {}) {
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options.headers || {})
+    ...(options.headers || {}),
   };
 
-  const response = await fetch(`${ENV.API_BASE_URL}${path}`, {
-    ...options,
-    headers
-  });
+  let response;
+  try {
+    response = await fetch(`${ENV.API_BASE_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new Error('Cannot reach the server. Please check that the backend is running.');
+  }
 
-  if (response.status === 401) {
+  if (response.status === 401 && !path.startsWith('/auth/')) {
     clearSessionAuth();
     window.dispatchEvent(new Event('vistara:unauthorized'));
     throw new Error('Session expired. Please sign in again.');
   }
 
-  const data = await response.json().catch(() => ({}));
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.message || `Request failed (${response.status})`);
+    const detail =
+        Array.isArray(data.details) && data.details.length ? ` (${data.details.join('; ')})` : '';
+    throw new Error((data.message || `Request failed (${response.status})`) + detail);
   }
-
   return data;
 }

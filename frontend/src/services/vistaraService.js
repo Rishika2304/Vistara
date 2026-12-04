@@ -5,45 +5,30 @@ import {
   INITIAL_RANKED_DRIVES,
   INITIAL_RESUME,
   MOCK_DASHBOARD,
-  MOCK_USER,
 } from './mockData.js';
 
 const delay = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Mock-only scoring helper. In mock mode the backend doesn't exist, so we
- * synthesize a plausible score from the resume's known skills and the JD text.
- * In real mode this function is never called — Spring Boot computes the score
- * from { resumeId, jdText } as documented on slide 6.
+ * Mock-only scoring helper. Used only while the real analysis endpoint
+ * is not connected yet.
  */
 function computeScoreFromText(resumeSkills, jdText, company, role, ctc) {
   const lowerJd = jdText.toLowerCase();
   const catalog = [
-    'Java',
-    'Spring Boot',
-    'React.js',
-    'JavaScript',
-    'Python',
-    'SQL',
-    'MySQL',
-    'REST APIs',
-    'Data Structures & Algorithms',
-    'Git & GitHub',
-    'Docker',
-    'AWS',
-    'System Design',
-    'JUnit',
-    'Microservices',
+    'Java', 'Spring Boot', 'React.js', 'JavaScript', 'Python', 'SQL', 'MySQL',
+    'REST APIs', 'Data Structures & Algorithms', 'Git & GitHub', 'Docker', 'AWS',
+    'System Design', 'JUnit', 'Microservices',
   ];
 
   const jdRequired = catalog.filter((skill) =>
-    lowerJd.includes(skill.toLowerCase().split(' ')[0])
+      lowerJd.includes(skill.toLowerCase().split(' ')[0])
   );
   const effectiveRequired =
-    jdRequired.length > 0 ? jdRequired : ['Java', 'SQL', 'REST APIs', 'Docker', 'System Design'];
+      jdRequired.length > 0 ? jdRequired : ['Java', 'SQL', 'REST APIs', 'Docker', 'System Design'];
 
   const matchedSkills = effectiveRequired.filter((req) =>
-    resumeSkills.some((rs) => rs.toLowerCase().includes(req.toLowerCase().split(' ')[0]))
+      resumeSkills.some((rs) => rs.toLowerCase().includes(req.toLowerCase().split(' ')[0]))
   );
   const missingSkills = effectiveRequired.filter((req) => !matchedSkills.includes(req));
 
@@ -51,7 +36,7 @@ function computeScoreFromText(resumeSkills, jdText, company, role, ctc) {
   const semanticSimilarity = Math.min(95, Math.max(48, skillsCoverage - 4 + (jdText.length % 11)));
   const keywordSectionCoverage = Math.min(94, Math.max(45, skillsCoverage - 8 + (jdText.length % 9)));
   const totalScore = Math.round(
-    skillsCoverage * 0.4 + semanticSimilarity * 0.35 + keywordSectionCoverage * 0.25
+      skillsCoverage * 0.4 + semanticSimilarity * 0.35 + keywordSectionCoverage * 0.25
   );
 
   return {
@@ -61,90 +46,66 @@ function computeScoreFromText(resumeSkills, jdText, company, role, ctc) {
     ctc: ctc || '6.5 LPA',
     deadline: '05 Dec 2026',
     totalScore,
-    breakdown: {
-      skillsCoverage,
-      semanticSimilarity,
-      keywordSectionCoverage,
-    },
+    breakdown: { skillsCoverage, semanticSimilarity, keywordSectionCoverage },
     matchedSkills,
     missingSkills,
     jdSnippet: jdText.slice(0, 180) + (jdText.length > 180 ? '...' : ''),
   };
 }
 
-export async function loginUser({ email, password }) {
-  if (ENV.USE_MOCK) {
-    await delay(300);
-    if (!email || !password) {
-      throw new Error('Please enter both email/roll number and password.');
-    }
-    const user = { ...MOCK_USER, email };
-    setSessionAuth('mock-jwt-token-vistara', user);
-    return { token: 'mock-jwt-token-vistara', user };
-  }
+/* ---------- REAL backend: login, register, resume upload ---------- */
 
+function toUser(res) {
+  return { id: res.userId, name: res.fullName, email: res.email, role: res.role };
+}
+
+export async function loginUser({ email, password }) {
   const res = await apiRequest('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
-  setSessionAuth(res.token, res.user);
-  return res;
+  const user = toUser(res);
+  setSessionAuth(res.token, user);
+  return { token: res.token, user };
 }
 
-/**
- * Uploads the resume and returns a normalized object whose `resumeId`
- * is ALWAYS present. Callers pass this resumeId to analyzeMatch.
- */
-export async function uploadResume({ file, rawText }) {
-  if (ENV.USE_MOCK) {
-    await delay(450);
-    if (file) {
-      return {
-        ...INITIAL_RESUME,
-        resumeId: INITIAL_RESUME.resumeId,
-        fileName: file.name,
-        uploadedAt: 'Just now',
-      };
-    }
-    if (rawText && rawText.trim().length >= 30) {
-      const detected = ['Java', 'Spring Boot', 'React.js', 'MySQL', 'Python', 'C++', 'SQL', 'Git', 'DSA'].filter(
-        (s) => rawText.toLowerCase().includes(s.toLowerCase())
-      );
-      return {
-        resumeId: Date.now(),
-        fileName: 'Pasted_Resume_Text.txt',
-        uploadedAt: 'Just now',
-        extractedSkills: detected.length > 0 ? detected : ['Java', 'SQL', 'Problem Solving'],
-        summary: rawText.trim().slice(0, 180) + '...',
-      };
-    }
-    throw new Error('Upload a valid PDF resume or paste at least 30 characters of resume text.');
-  }
+export async function registerUser({ fullName, email, password }) {
+  const res = await apiRequest('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ fullName, email, password }),
+  });
+  const user = toUser(res);
+  setSessionAuth(res.token, user);
+  return { token: res.token, user };
+}
 
+const toResume = (r) => ({
+  resumeId: r.id,
+  fileName: r.fileName,
+  uploadedAt: r.createdAt,
+  charCount: r.charCount,
+  extractedSkills: r.extractedSkills ?? [],
+  summary: (r.text || '').slice(0, 180),
+});
+
+export async function uploadResume({ file, rawText }) {
   if (file) {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await apiRequest('/resume/upload', { method: 'POST', body: formData });
-    return res; // { resumeId, parsedText, extractedSkills, ... } from Spring Boot
+    return toResume(await apiRequest('/resumes', { method: 'POST', body: formData }));
   }
-
-  return apiRequest('/resume/upload', {
+  if (!rawText || rawText.trim().length < 50) {
+    throw new Error('Paste at least 50 characters of resume text.');
+  }
+  const res = await apiRequest('/resumes/text', {
     method: 'POST',
-    body: JSON.stringify({ rawText }),
+    body: JSON.stringify({ title: 'Pasted resume', text: rawText.trim() }),
   });
+  return toResume(res);
 }
 
-/**
- * Match analysis.
- *
- * Contract (slide 6): POST /analysis/match with { resumeId, jdText }.
- * The backend derives the resume's skills from the stored resumeId —
- * the client never sends computed skills.
- *
- * In mock mode we synthesize the score locally, because there is no
- * backend to ask. The resume's skills are supplied by the caller for the
- * mock path only (see MatchRankPage: it passes the loaded resume).
- */
+/* ---------- Still mock until their backend steps are done ---------- */
+
 export async function analyzeMatch({ resumeId, jdText, company, role, ctc, resumeSkills }) {
   if (ENV.USE_MOCK) {
     await delay(400);
@@ -152,7 +113,7 @@ export async function analyzeMatch({ resumeId, jdText, company, role, ctc, resum
   }
   return apiRequest('/analysis/match', {
     method: 'POST',
-    body: JSON.stringify({ resumeId, jdText }),
+    body: JSON.stringify({ resumeId, jdText, company, role, ctc }),
   });
 }
 
@@ -180,9 +141,9 @@ export async function startInterview({ company, role, roundType }) {
     await delay(300);
     const baseQuestions = COMPANY_QUESTION_BANK[company] || COMPANY_QUESTION_BANK.Infosys;
     const filtered =
-      roundType === 'All'
-        ? baseQuestions
-        : baseQuestions.filter((q) => q.type.toLowerCase() === roundType.toLowerCase());
+        roundType === 'All'
+            ? baseQuestions
+            : baseQuestions.filter((q) => q.type.toLowerCase() === roundType.toLowerCase());
     return {
       sessionId: `SES-${Date.now()}`,
       company,
@@ -190,7 +151,7 @@ export async function startInterview({ company, role, roundType }) {
       questions: filtered.length > 0 ? filtered : baseQuestions,
     };
   }
-  return apiRequest('/interview/start', {
+  return apiRequest('/interviews', {
     method: 'POST',
     body: JSON.stringify({ company, role, roundType }),
   });
@@ -212,21 +173,21 @@ export async function submitAnswer({ sessionId, question, answerText }) {
         examplesAndDepth: Math.min(10, Number((base - 0.5).toFixed(1))),
       },
       missingConcepts:
-        words >= 35
-          ? ['Mention time/space trade-offs explicitly', 'Include one production edge case']
-          : [
-              'Give a concrete real-world or project example',
-              'Explain internal working step-by-step',
-              'State complexity/trade-offs',
-            ],
+          words >= 35
+              ? ['Mention time/space trade-offs explicitly', 'Include one production edge case']
+              : [
+                'Give a concrete real-world or project example',
+                'Explain internal working step-by-step',
+                'State complexity/trade-offs',
+              ],
       improvedSampleAnswer:
-        'A strong response defines the core mechanism clearly first, contrasts it with the alternative approach, explains internal behavior (such as lifecycle, indexing, or memory trade-offs), and finishes with a concise example from a real project or query.',
+          'A strong response defines the core mechanism clearly first, contrasts it with the alternative approach, explains internal behavior (such as lifecycle, indexing, or memory trade-offs), and finishes with a concise example from a real project or query.',
     };
   }
 
-  return apiRequest('/interview/answer', {
+  return apiRequest(`/interviews/${sessionId}/answers`, {
     method: 'POST',
-    body: JSON.stringify({ sessionId, questionId: question.questionId, answerText }),
+    body: JSON.stringify({ questionId: question.questionId, answerText }),
   });
 }
 
