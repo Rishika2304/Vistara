@@ -1,0 +1,9 @@
+Grade this interview answer.
+
+Question: {{question}}
+Answer: {{answer}}
+
+Give scores from 0 to 10 for correctness, completeness, clarity and examplesAndDepth.
+List the missing concepts and write a better answer.
+
+Reply with ONLY valid JSON: {"correctness":0,"completeness":0,"clarity":0,"examplesAndDepth":0,"missingConcepts":["..."],"improvedSampleAnswer":"..."}
