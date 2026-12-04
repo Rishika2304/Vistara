@@ -21,3 +21,8 @@ application-local.yml
 # OS
 .DS_Store
 Thumbs.db
+# Python
+.venv/
+__pycache__/
+*.pyc
+eval/results/
